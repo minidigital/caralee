@@ -55,7 +55,7 @@ If this AliExpress product id or SKU is already on an Odoo product, the preview 
 
 ### Internal barcodes
 
-The series is an EAN-13. The first 7 digits are `9354134`, the next 5 are the item reference starting at `00000`, and the last digit is the GS1 check digit. The first code is `9354134000001`. The next one skips any 13-digit code that already uses this prefix, including archived products, and it will not reuse a barcode that is already stored. The series stops at item `99999`.
+The series is an EAN-13. The first 7 digits are `9354134`, the next 5 are the item reference, and the last digit is the GS1 check digit. Codes through `9354134032125` (item reference `03212`) are already in use. The next code is one item reference past the highest `9354134` barcode on any active or archived product or variant, and it is never `9354134000001` or a gap below that high-water mark. The check digit is calculated again for the new number. The series stops at item `99999`.
 
 ## AliExpress setup
 

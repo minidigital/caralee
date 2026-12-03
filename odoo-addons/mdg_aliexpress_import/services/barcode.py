@@ -9,6 +9,9 @@ import re
 
 PREFIX = "9354134"
 ITEM_WIDTH = 5
+# 9354134032125 is already issued (item reference 03212). Anything at or
+# below that is in use, including codes this database has not stored.
+SERIES_FLOOR_ITEM = 3212
 _SERIES = re.compile(r"^9354134(\d{5})(\d)$")
 
 
@@ -34,27 +37,30 @@ def is_valid_ean13(code):
 
 
 def next_internal_barcode(existing):
-    """Return the next unused ``9354134`` barcode.
+    """Return the next barcode after the highest ``9354134`` code.
 
-    ``existing`` is an iterable of barcode strings. Item references already
-    used by a 13-digit code with this prefix are skipped, including codes
-    whose check digit is wrong, so a bad historical value is not reused.
-    The candidate itself is also skipped if it appears in ``existing``.
+    ``existing`` is an iterable of barcode strings from active and archived
+    products and variants. The next item reference is one past the highest
+    5-digit reference already present, and never at or below item ``03212``
+    (``9354134032125``). Holes under that high-water mark are left empty.
+    The check digit is computed again for the new 12-digit body. A code whose
+    check digit is wrong still counts toward the high-water mark, so that
+    item reference is not issued again.
     """
     used = set()
-    max_item = -1
+    max_item = SERIES_FLOOR_ITEM
     for code in existing:
         if not code:
             continue
-        used.add(code)
-        match = _SERIES.match(code)
+        used.add(str(code).strip())
+        match = _SERIES.match(str(code).strip())
         if match:
             max_item = max(max_item, int(match.group(1)))
     item = max_item
     while True:
         item += 1
         if item > 99999:
-            raise ValueError("The internal barcode series 9354134 is exhausted (00000-99999).")
+            raise ValueError("The internal barcode series 9354134 is exhausted (item 99999).")
         body = f"{PREFIX}{item:0{ITEM_WIDTH}d}"
         code = body + ean13_check_digit(body)
         if code not in used:

@@ -528,6 +528,13 @@ class MdgAliExpressProductImporter(models.AbstractModel):
             vendor.supplier_rank = 1
         return vendor
 
+    def _existing_series_barcodes(self):
+        """Barcodes in the 9354134 series on active and archived products."""
+        domain = [("barcode", "=like", PREFIX + "%")]
+        products = self.env["product.product"].with_context(active_test=False).search(domain)
+        templates = self.env["product.template"].with_context(active_test=False).search(domain)
+        return [barcode for barcode in products.mapped("barcode") + templates.mapped("barcode") if barcode]
+
     def _assign_barcodes(self, variants):
         todo = variants.filtered(lambda variant: not variant.barcode)
         if not todo:
@@ -536,10 +543,7 @@ class MdgAliExpressProductImporter(models.AbstractModel):
             "SELECT pg_advisory_xact_lock(hashtext(%s))",
             ["mdg_aliexpress_import.internal_barcode"],
         )
-        existing = self.env["product.product"].with_context(active_test=False).search([
-            ("barcode", "=like", PREFIX + "%"),
-        ]).mapped("barcode")
-        used = set(existing)
+        used = set(self._existing_series_barcodes())
         assigned = []
         for variant in todo:
             code = next_internal_barcode(used)

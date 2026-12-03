@@ -62,8 +62,10 @@ class MdgAliExpressImportWizard(models.TransientModel):
     gst_rate = fields.Float(string="GST (%)", default=10.0)
     assign_barcode = fields.Boolean(
         string="Assign next internal barcode",
-        help="Fills an empty barcode with the next 9354134 number and a GS1 check digit. "
-             "Existing barcodes are left as they are.",
+        help="Fills an empty barcode with the next 9354134 number. "
+             "That is one item reference past the highest existing code in the series, "
+             "including archived products, with a new check digit. "
+             "It does not restart at 9354134000001 or fill gaps below the highest code.",
     )
     import_mode = fields.Selection(
         [

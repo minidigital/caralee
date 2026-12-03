@@ -4,7 +4,7 @@ from unittest.mock import patch
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
-from odoo.addons.mdg_aliexpress_import.services.barcode import is_valid_ean13
+from odoo.addons.mdg_aliexpress_import.services.barcode import ean13_check_digit, is_valid_ean13
 
 PNG = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -267,12 +267,19 @@ class TestAliExpressImport(TransactionCase):
         self.assertAlmostEqual(local.product_variant_ids.standard_price, 10.0, places=2)
         self.assertFalse(local.product_variant_ids.barcode)
 
-    def test_internal_barcode_is_unique_and_checked(self):
-        seed = self.env["product.template"].create({
-            "name": "Seed",
+    def test_internal_barcode_continues_after_highest_including_archived(self):
+        low = self.env["product.template"].create({
+            "name": "Low barcode",
             "detailed_type": "consu",
         })
-        seed.product_variant_ids.barcode = "9354134000001"
+        low.product_variant_ids.barcode = "9354134000001"
+        archived = self.env["product.template"].create({
+            "name": "Archived high barcode",
+            "detailed_type": "consu",
+        })
+        archived.product_variant_ids.barcode = "9354134032125"
+        archived.active = False
+        self.assertFalse(archived.with_context(active_test=False).product_variant_ids.active)
         wizard = self._wizard(
             _payload([
                 _sku("1", properties=[("Color", "Red"), ("Size", "S")]),
@@ -282,14 +289,14 @@ class TestAliExpressImport(TransactionCase):
         )
         wizard.line_ids.write({"selected": True})
         template = self._confirm(wizard)
-        barcodes = template.product_variant_ids.mapped("barcode")
-        self.assertEqual(len(barcodes), 2)
-        self.assertEqual(len(set(barcodes)), 2)
+        barcodes = sorted(template.product_variant_ids.mapped("barcode"))
+        self.assertEqual(barcodes, ["9354134032132", "9354134032149"])
         self.assertNotIn("9354134000001", barcodes)
-        self.assertIn("9354134000018", barcodes)
+        self.assertNotIn("9354134000018", barcodes)
         for barcode in barcodes:
-            self.assertTrue(barcode.startswith("9354134"))
+            self.assertEqual(barcode[12], ean13_check_digit(barcode[:12]))
             self.assertTrue(is_valid_ean13(barcode))
+            self.assertGreater(int(barcode[7:12]), 3212)
             self.assertEqual(
                 self.env["product.product"].with_context(active_test=False).search_count([
                     ("barcode", "=", barcode),
