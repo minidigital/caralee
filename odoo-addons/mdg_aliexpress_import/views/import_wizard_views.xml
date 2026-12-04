@@ -1,0 +1,103 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="mdg_aliexpress_import_wizard_form" model="ir.ui.view">
+        <field name="name">mdg.aliexpress.import.wizard.form</field>
+        <field name="model">mdg.aliexpress.import.wizard</field>
+        <field name="arch" type="xml">
+            <form string="Import from AliExpress">
+                <header>
+                    <button name="action_fetch" type="object" string="Fetch preview" class="btn-primary" invisible="state != 'draft'"/>
+                    <button name="action_confirm" type="object" string="Create product" class="btn-primary" invisible="state != 'preview' or import_mode != 'create'"/>
+                    <button name="action_confirm" type="object" string="Update linked product" class="btn-primary" invisible="state != 'preview' or import_mode != 'update'"/>
+                    <button name="action_confirm" type="object" string="Link existing product" class="btn-primary" invisible="state != 'preview' or import_mode != 'link'"/>
+                    <button name="action_select_all" type="object" string="Select all SKUs" invisible="state != 'preview'"/>
+                    <button name="action_select_none" type="object" string="Clear SKUs" invisible="state != 'preview'"/>
+                    <button name="action_back" type="object" string="Back" invisible="state != 'preview'"/>
+                    <field name="state" widget="statusbar" statusbar_visible="draft,preview"/>
+                </header>
+                <sheet>
+                    <group invisible="state != 'draft'">
+                        <group>
+                            <field name="source" placeholder="https://www.aliexpress.com/item/1005000000000.html"/>
+                            <field name="categ_id"/>
+                        </group>
+                        <group>
+                            <field name="ship_to_country"/>
+                            <field name="target_currency"/>
+                            <field name="target_language"/>
+                        </group>
+                    </group>
+                    <group invisible="state != 'preview'">
+                        <group>
+                            <field name="preview_name"/>
+                            <field name="preview_url" widget="url"/>
+                            <field name="preview_status"/>
+                            <field name="aliexpress_product_id"/>
+                            <field name="existing_template_id"/>
+                        </group>
+                        <group>
+                            <field name="preview_weight_kg"/>
+                            <field name="preview_dimensions"/>
+                            <field name="categ_id"/>
+                            <field name="import_mode"/>
+                            <field name="link_template_id" invisible="import_mode != 'link'" required="import_mode == 'link'"/>
+                        </group>
+                    </group>
+                    <group string="Price and barcode">
+                        <group>
+                            <field name="apply_markup"/>
+                            <field name="markup_percent" invisible="not apply_markup"/>
+                            <field name="include_gst" invisible="not apply_markup"/>
+                            <field name="gst_rate" invisible="not apply_markup or not include_gst"/>
+                        </group>
+                        <group>
+                            <field name="assign_barcode"/>
+                        </group>
+                    </group>
+                    <group string="Main image" invisible="state != 'preview'">
+                        <group>
+                            <field name="main_preview" widget="image"/>
+                            <field name="main_score"/>
+                            <field name="whiteness_threshold"/>
+                        </group>
+                        <group>
+                            <field name="whiten_background"/>
+                        </group>
+                    </group>
+                    <field name="image_ids" invisible="state != 'preview'">
+                        <tree create="false" delete="false">
+                            <field name="image_128" widget="image"/>
+                            <field name="score"/>
+                            <field name="is_main"/>
+                            <button name="action_use_as_main" type="object" string="Use as main" invisible="is_main"/>
+                        </tree>
+                    </field>
+                    <div class="text-muted" invisible="state != 'preview'">
+                        Tick the SKUs to import. AliExpress stock is shown so you can choose, and is not written to Odoo.
+                    </div>
+                    <field name="preview_plan" invisible="state != 'preview'"/>
+                    <field name="preview_note" invisible="state != 'preview'"/>
+                    <field name="line_ids" invisible="state != 'preview'">
+                        <tree editable="bottom" create="false" delete="false">
+                            <field name="selected"/>
+                            <field name="sku_id" readonly="1"/>
+                            <field name="attribute_display" readonly="1"/>
+                            <field name="price" readonly="1"/>
+                            <field name="currency" readonly="1"/>
+                            <field name="stock_note" readonly="1"/>
+                            <field name="existing_product_id" readonly="1"/>
+                            <field name="duplicate_warning" readonly="1"/>
+                        </tree>
+                    </field>
+                </sheet>
+            </form>
+        </field>
+    </record>
+
+    <record id="action_mdg_aliexpress_import_wizard" model="ir.actions.act_window">
+        <field name="name">Import from AliExpress</field>
+        <field name="res_model">mdg.aliexpress.import.wizard</field>
+        <field name="view_mode">form</field>
+        <field name="target">current</field>
+    </record>
+</odoo>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <menuitem id="menu_mdg_aliexpress_import"
+        name="Import from AliExpress"
+        parent="stock.menu_stock_inventory_control"
+        action="action_mdg_aliexpress_import_wizard"
+        sequence="25"
+        groups="stock.group_stock_manager"/>
+    <menuitem id="menu_mdg_aliexpress_import_purchase"
+        name="Import from AliExpress"
+        parent="purchase.menu_purchase_products"
+        action="action_mdg_aliexpress_import_wizard"
+        sequence="25"
+        groups="purchase.group_purchase_manager"/>
+</odoo>

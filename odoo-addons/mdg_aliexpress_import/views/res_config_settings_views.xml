@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="res_config_settings_view_form_aliexpress" model="ir.ui.view">
+        <field name="name">res.config.settings.view.form.aliexpress</field>
+        <field name="model">res.config.settings</field>
+        <field name="inherit_id" ref="stock.res_config_settings_view_form"/>
+        <field name="arch" type="xml">
+            <xpath expr="//app[@name='stock']" position="inside">
+                <block title="AliExpress" name="mdg_aliexpress_setting_container" groups="base.group_system">
+                    <setting string="AliExpress Open Platform" help="App Key, App Secret and access token for the Dropshipping API. They are stored as system parameters. Save the settings before Authorize or Refresh.">
+                        <div class="content-group">
+                            <div class="row mt16">
+                                <label for="mdg_aliexpress_app_key" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_app_key" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_app_secret" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_app_secret" password="True" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_access_token" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_access_token" password="True" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_refresh_token" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_refresh_token" password="True" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_token_status" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_token_status" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_callback_url" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_callback_url" widget="CopyClipboardChar" class="col-lg-6"/>
+                            </div>
+                        </div>
+                        <div class="mt8">
+                            <button name="action_mdg_aliexpress_authorize" type="object" string="Authorize" class="btn-link" icon="fa-sign-in"/>
+                            <button name="action_mdg_aliexpress_refresh_token" type="object" string="Refresh token" class="btn-link" icon="fa-refresh"/>
+                        </div>
+                    </setting>
+                    <setting string="Default import values" help="Used when someone opens Import from AliExpress. AU, AUD and EN match an Australian buyer.">
+                        <div class="content-group">
+                            <div class="row mt16">
+                                <label for="mdg_aliexpress_ship_to_country" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_ship_to_country" class="col-lg-3"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_target_currency" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_target_currency" class="col-lg-3"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_target_language" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_target_language" class="col-lg-3"/>
+                            </div>
+                        </div>
+                    </setting>
+                    <setting string="Product photos" help="Gallery photos are scored for a plain white border. Whitening uses rembg on this server when it is installed, or remove.bg when an API key is saved. The import still finishes if neither is available.">
+                        <div class="content-group">
+                            <div class="row mt16">
+                                <label for="mdg_aliexpress_whiteness_threshold" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_whiteness_threshold" class="col-lg-3"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_background_backend" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_background_backend" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_rembg_model" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_rembg_model" class="col-lg-3"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_removebg_api_key" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_removebg_api_key" password="True" class="col-lg-6"/>
+                            </div>
+                        </div>
+                    </setting>
+                </block>
+            </xpath>
+        </field>
+    </record>
+</odoo>
