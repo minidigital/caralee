@@ -55,6 +55,26 @@
                             </div>
                         </div>
                     </setting>
+                    <setting string="Product photos" help="Gallery photos are scored for a plain white border. Whitening uses rembg on this server when it is installed, or remove.bg when an API key is saved. The import still finishes if neither is available.">
+                        <div class="content-group">
+                            <div class="row mt16">
+                                <label for="mdg_aliexpress_whiteness_threshold" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_whiteness_threshold" class="col-lg-3"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_background_backend" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_background_backend" class="col-lg-6"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_rembg_model" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_rembg_model" class="col-lg-3"/>
+                            </div>
+                            <div class="row">
+                                <label for="mdg_aliexpress_removebg_api_key" class="col-lg-3 o_light_label"/>
+                                <field name="mdg_aliexpress_removebg_api_key" password="True" class="col-lg-6"/>
+                            </div>
+                        </div>
+                    </setting>
                 </block>
             </xpath>
         </field>

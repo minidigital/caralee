@@ -5,6 +5,7 @@ opts into a markup. Barcodes stay empty unless the user opts into the
 internal 9354134 series.
 """
 
+import base64
 import html
 import logging
 
@@ -15,8 +16,10 @@ from odoo import fields, models
 from odoo.exceptions import UserError
 from odoo.tools import float_round
 
+from ..services import images as image_service
+from ..services.background import prepare_main_image
 from ..services.barcode import PREFIX, next_internal_barcode
-from ..services.images import ImageFetchError, fetch_image
+from ..services.images import ImageFetchError
 from ..services.variants import plan_variants
 
 _logger = logging.getLogger(__name__)
@@ -102,7 +105,7 @@ class MdgAliExpressProductImporter(models.AbstractModel):
             bound.append((variant, sku, company_cost, cost_warning is None))
         warnings.extend(self._apply_sale_prices(template, bound, plan, options, mode))
         if mode in ("create", "update"):
-            warnings.extend(self._apply_images(template, normalized, bound_pairs))
+            warnings.extend(self._apply_images(template, normalized, bound_pairs, options))
         if options.get("assign_barcode"):
             self._assign_barcodes(self.env["product.product"].browse([variant.id for variant, _sku in bound_pairs]))
         template.mdg_aliexpress_last_sync = fields.Datetime.now()
@@ -429,26 +432,53 @@ class MdgAliExpressProductImporter(models.AbstractModel):
         rounding = self.env.company.currency_id.rounding or 0.01
         return float_round(price, precision_rounding=rounding)
 
-    def _apply_images(self, template, normalized, bound_pairs):
+    def _apply_images(self, template, normalized, bound_pairs, options):
         warnings = []
         cache = {}
+        urls = list(normalized.get("image_urls") or [])
+        main_url = options.get("main_image_url")
+        if main_url:
+            urls = [main_url] + [url for url in urls if url != main_url]
         listing_images = []
-        for url in normalized.get("image_urls") or []:
+        for url in urls:
             data = self._cached_image(url, cache, warnings)
             if data:
                 listing_images.append((url, data))
         if listing_images:
-            template.image_1920 = listing_images[0][1]
+            _main_url, main_encoded = listing_images[0]
+            extras = listing_images[1:]
+            try:
+                main_bytes = base64.b64decode(main_encoded)
+            except Exception:
+                main_bytes = b""
+            if main_bytes and options.get("whiten_background"):
+                settings = self._image_settings()
+                whitened, keep_original, warning = prepare_main_image(
+                    main_bytes,
+                    whiten=True,
+                    backend=settings["backend"],
+                    api_key=settings["api_key"],
+                    model_name=settings["model"],
+                )
+                if warning:
+                    warnings.append(warning)
+                    template.image_1920 = main_encoded
+                else:
+                    template.image_1920 = base64.b64encode(whitened).decode("ascii")
+                    if keep_original:
+                        extras = [(_main_url, main_encoded)] + extras
+            else:
+                template.image_1920 = main_encoded
             template.mdg_aliexpress_image_ids.unlink()
             gallery = self.env["mdg.aliexpress.image"]
-            for sequence, (url, data) in enumerate(listing_images[1:], start=1):
+            for sequence, (url, data) in enumerate(extras, start=1):
                 gallery.create({
                     "name": "%s %s" % (template.name[:80], sequence),
                     "sequence": sequence,
                     "image_1920": data,
                     "product_tmpl_id": template.id,
                 })
-            self._sync_website_gallery(template, listing_images[1:])
+            self._sync_website_gallery(template, extras)
         for variant, sku in bound_pairs:
             url = sku.get("image_url")
             if not url:
@@ -462,7 +492,7 @@ class MdgAliExpressProductImporter(models.AbstractModel):
         if url in cache:
             return cache[url]
         try:
-            data = fetch_image(url)
+            data = image_service.fetch_image(url)
         except ImageFetchError as exc:
             warnings.append("Image skipped: %s" % exc)
             data = None
@@ -527,6 +557,14 @@ class MdgAliExpressProductImporter(models.AbstractModel):
         elif vendor.supplier_rank < 1:
             vendor.supplier_rank = 1
         return vendor
+
+    def _image_settings(self):
+        params = self.env["ir.config_parameter"].sudo()
+        return {
+            "backend": params.get_param("mdg_aliexpress_import.background_backend") or "auto",
+            "api_key": params.get_param("mdg_aliexpress_import.removebg_api_key") or "",
+            "model": params.get_param("mdg_aliexpress_import.rembg_model") or "u2net",
+        }
 
     def _existing_series_barcodes(self):
         """Barcodes in the 9354134 series on active and archived products."""

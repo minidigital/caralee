@@ -45,6 +45,34 @@ class ResConfigSettings(models.TransientModel):
         default="EN",
         config_parameter=KEY_LANGUAGE,
     )
+    mdg_aliexpress_whiteness_threshold = fields.Float(
+        string="White-background threshold",
+        default=70.0,
+        config_parameter="mdg_aliexpress_import.whiteness_threshold",
+        help="A gallery photo at or above this score (0-100) is white enough to use as-is. "
+             "Below it, the import offers to cut the product out onto white.",
+    )
+    mdg_aliexpress_background_backend = fields.Selection(
+        [
+            ("auto", "Automatic (rembg, then remove.bg)"),
+            ("rembg", "rembg on this server"),
+            ("removebg", "remove.bg API"),
+            ("off", "Do not remove backgrounds"),
+        ],
+        string="Background removal",
+        default="auto",
+        config_parameter="mdg_aliexpress_import.background_backend",
+    )
+    mdg_aliexpress_rembg_model = fields.Char(
+        string="rembg model",
+        default="u2net",
+        config_parameter="mdg_aliexpress_import.rembg_model",
+        help="u2net is the usual CPU model. isnet-general-use is an alternative.",
+    )
+    mdg_aliexpress_removebg_api_key = fields.Char(
+        string="remove.bg API key",
+        config_parameter="mdg_aliexpress_import.removebg_api_key",
+    )
     # Plain fields, filled in get_values. Computed fields are left out of the
     # settings form onchange and render blank.
     mdg_aliexpress_token_status = fields.Char(string="Token status", readonly=True)

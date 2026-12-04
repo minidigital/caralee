@@ -1,8 +1,18 @@
+import base64
 import json
 
 from odoo import api, fields, models
 from odoo.exceptions import UserError
 
+from ..services import images as image_service
+from ..services.background import (
+    DEFAULT_WHITENESS_THRESHOLD,
+    choose_main_index,
+    needs_whitening,
+    score_background,
+    thumbnail_base64,
+)
+from ..services.images import ImageFetchError
 from ..services.parse import ParseError, normalize_product, parse_product_id
 from ..services.variants import plan_variants
 
@@ -90,11 +100,32 @@ class MdgAliExpressImportWizard(models.TransientModel):
     preview_plan = fields.Char(string="Variants", compute="_compute_preview_plan")
     preview_note = fields.Text(string="Notes", readonly=True)
     preview_json = fields.Text(readonly=True)
+    whiten_background = fields.Boolean(
+        string="Put the main image on white",
+        help="Ticked when no gallery photo has a plain white background. "
+             "The product is cut out onto pure white. The original photo stays in the gallery. "
+             "If removal is not available, the original photo is kept and the import continues.",
+    )
+    whiteness_threshold = fields.Float(string="White-background threshold", readonly=True)
+    main_preview = fields.Image(string="Chosen main image", compute="_compute_main_preview")
+    main_score = fields.Float(string="Background score", compute="_compute_main_preview")
+    image_ids = fields.One2many(
+        "mdg.aliexpress.import.wizard.image",
+        "wizard_id",
+        string="Gallery",
+    )
     line_ids = fields.One2many(
         "mdg.aliexpress.import.wizard.line",
         "wizard_id",
         string="SKUs",
     )
+
+    @api.depends("image_ids.is_main", "image_ids.score", "image_ids.image_128")
+    def _compute_main_preview(self):
+        for wizard in self:
+            main = wizard.image_ids.filtered("is_main")[:1]
+            wizard.main_preview = main.image_128 if main else False
+            wizard.main_score = main.score if main else 0.0
 
     @api.depends("line_ids.selected", "preview_json")
     def _compute_preview_plan(self):
@@ -193,6 +224,8 @@ class MdgAliExpressImportWizard(models.TransientModel):
             "gst_rate": self.gst_rate,
             "assign_barcode": self.assign_barcode,
             "currency": self.target_currency.strip().upper(),
+            "main_image_url": (self.image_ids.filtered("is_main")[:1].url or False),
+            "whiten_background": bool(self.whiten_background),
         })
         return {
             "type": "ir.actions.act_window",
@@ -267,6 +300,8 @@ class MdgAliExpressImportWizard(models.TransientModel):
             "No on-hand stock is created. The sales price stays 0.00 unless you tick a markup. "
             "The barcode stays empty unless you tick the internal barcode."
         )
+        image_values = self._score_gallery(normalized.get("image_urls") or [])
+        notes.extend(image_values.pop("notes"))
         self.write({
             "state": "preview",
             "aliexpress_product_id": product_id,
@@ -281,7 +316,57 @@ class MdgAliExpressImportWizard(models.TransientModel):
             "import_mode": mode,
             "line_ids": commands,
             "preview_note": "\n".join(notes),
+            **image_values,
         })
+
+    def _score_gallery(self, urls):
+        threshold = _whiteness_threshold(self.env)
+        scored = []
+        notes = []
+        for url in urls:
+            try:
+                encoded = image_service.fetch_image(url)
+                raw = base64.b64decode(encoded)
+                score = score_background(raw)
+                thumb = thumbnail_base64(raw)
+            except ImageFetchError as exc:
+                notes.append("Image skipped: %s" % exc)
+                continue
+            except Exception:
+                notes.append("Image skipped: it could not be read.")
+                continue
+            if not thumb:
+                notes.append("Image skipped: it could not be read.")
+                continue
+            scored.append((url, score, thumb))
+        best = choose_main_index([item[1] for item in scored])
+        commands = [(5, 0, 0)]
+        for index, (url, score, thumb) in enumerate(scored):
+            commands.append((0, 0, {
+                "sequence": index,
+                "url": url,
+                "score": score,
+                "is_main": index == best,
+                "image_128": thumb,
+            }))
+        whiten = needs_whitening(scored[best][1] if best is not None else None, threshold)
+        if scored and whiten:
+            notes.append(
+                "No image reaches the white-background threshold of %s (best score %s). "
+                "White background is ticked. Untick it to keep the photo as it is."
+                % (threshold, scored[best][1])
+            )
+        elif scored:
+            notes.append(
+                "Main image background score %s (threshold %s)."
+                % (scored[best][1], threshold)
+            )
+        return {
+            "notes": notes,
+            "image_ids": commands,
+            "whiten_background": whiten,
+            "whiteness_threshold": threshold,
+        }
 
     def _check_request_options(self):
         country = (self.ship_to_country or "").strip().upper()
@@ -316,6 +401,29 @@ class MdgAliExpressImportWizard(models.TransientModel):
         }
 
 
+class MdgAliExpressImportWizardImage(models.TransientModel):
+    _name = "mdg.aliexpress.import.wizard.image"
+    _description = "AliExpress gallery image"
+    _order = "sequence, id"
+
+    wizard_id = fields.Many2one(
+        "mdg.aliexpress.import.wizard",
+        required=True,
+        ondelete="cascade",
+    )
+    sequence = fields.Integer(default=10)
+    url = fields.Char(readonly=True)
+    score = fields.Float(string="Background score", readonly=True, digits=(16, 2))
+    is_main = fields.Boolean(string="Main image", readonly=True)
+    image_128 = fields.Image(string="Preview", max_width=128, max_height=128)
+
+    def action_use_as_main(self):
+        self.ensure_one()
+        (self.wizard_id.image_ids - self).write({"is_main": False})
+        self.is_main = True
+        return self.wizard_id._reopen()
+
+
 class MdgAliExpressImportWizardLine(models.TransientModel):
     _name = "mdg.aliexpress.import.wizard.line"
     _description = "AliExpress SKU to import"
@@ -334,6 +442,16 @@ class MdgAliExpressImportWizardLine(models.TransientModel):
     stock_note = fields.Char(string="Stock", readonly=True)
     existing_product_id = fields.Many2one("product.product", string="Linked variant", readonly=True)
     duplicate_warning = fields.Char(string="Duplicate", readonly=True)
+
+
+def _whiteness_threshold(env):
+    raw = env["ir.config_parameter"].sudo().get_param("mdg_aliexpress_import.whiteness_threshold")
+    if raw in (None, False, ""):
+        return DEFAULT_WHITENESS_THRESHOLD
+    try:
+        return float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_WHITENESS_THRESHOLD
 
 
 def _format_dimensions(normalized):

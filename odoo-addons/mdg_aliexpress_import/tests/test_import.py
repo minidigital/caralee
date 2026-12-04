@@ -1,10 +1,16 @@
+import base64
+import io
 import json
 from unittest.mock import patch
+
+from PIL import Image
 
 from odoo.exceptions import UserError
 from odoo.tests.common import TransactionCase
 
+from odoo.addons.mdg_aliexpress_import.services.background import score_background
 from odoo.addons.mdg_aliexpress_import.services.barcode import ean13_check_digit, is_valid_ean13
+from odoo.addons.mdg_aliexpress_import.tests.test_background import _busy_product, _white_product
 
 PNG = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
@@ -72,11 +78,11 @@ class TestAliExpressImport(TransactionCase):
     def _patched(self, payload):
         account = type(self.env["mdg.aliexpress.account"])
         return patch.object(account, "fetch_product", return_value=payload), patch(
-            "odoo.addons.mdg_aliexpress_import.models.importer.fetch_image",
+            "odoo.addons.mdg_aliexpress_import.services.images.fetch_image",
             return_value=PNG,
         )
 
-    def _wizard(self, payload, **vals):
+    def _wizard(self, payload, freeze_whiten=True, **vals):
         fetch_patch, image_patch = self._patched(payload)
         wizard = self.env["mdg.aliexpress.import.wizard"].create({
             "source": "https://www.aliexpress.com/item/1005001.html",
@@ -88,6 +94,8 @@ class TestAliExpressImport(TransactionCase):
         })
         with fetch_patch, image_patch:
             wizard.action_fetch()
+        if freeze_whiten:
+            wizard.whiten_background = False
         return wizard
 
     def _confirm(self, wizard):
@@ -383,3 +391,109 @@ class TestAliExpressImport(TransactionCase):
         self.assertNotIn("should-not-be-kept", blob)
         self.assertNotIn("buyer_name", blob)
         self.assertEqual(json.loads(blob)["product_id"], "1005001")
+
+    def _gallery_payload(self):
+        payload = _payload([_sku("1200001")])
+        payload["aliexpress_ds_product_get_response"]["result"]["ae_multimedia_info_dto"]["image_urls"] = (
+            "https://ae01.alicdn.com/kf/busy.jpg;https://ae01.alicdn.com/kf/white.jpg"
+        )
+        return payload
+
+    def _fetch_by_url(self, url, timeout=20):
+        raw = _white_product() if url.endswith("white.jpg") else _busy_product()
+        return base64.b64encode(raw).decode("ascii")
+
+    def test_preview_picks_the_whiter_image_and_can_be_overridden(self):
+        account = type(self.env["mdg.aliexpress.account"])
+        with patch.object(account, "fetch_product", return_value=self._gallery_payload()), patch(
+            "odoo.addons.mdg_aliexpress_import.services.images.fetch_image",
+            side_effect=self._fetch_by_url,
+        ):
+            wizard = self.env["mdg.aliexpress.import.wizard"].create({
+                "source": "1005001",
+                "categ_id": self.category.id,
+                "ship_to_country": "AU",
+                "target_currency": "AUD",
+                "target_language": "EN",
+            })
+            wizard.action_fetch()
+        main = wizard.image_ids.filtered("is_main")
+        self.assertEqual(len(main), 1)
+        self.assertTrue(main.url.endswith("white.jpg"))
+        self.assertGreater(main.score, wizard.image_ids.filtered(lambda line: line.url.endswith("busy.jpg")).score)
+        self.assertTrue(wizard.main_preview)
+        self.assertEqual(wizard.main_score, main.score)
+        self.assertFalse(wizard.whiten_background)
+        busy = wizard.image_ids.filtered(lambda line: line.url.endswith("busy.jpg"))
+        busy.action_use_as_main()
+        self.assertTrue(busy.is_main)
+        self.assertFalse(wizard.image_ids.filtered(lambda line: line.url.endswith("white.jpg")).is_main)
+        with patch(
+            "odoo.addons.mdg_aliexpress_import.services.images.fetch_image",
+            side_effect=self._fetch_by_url,
+        ):
+            action = wizard.action_confirm()
+        template = self.env["product.template"].browse(action["res_id"])
+        self.assertLess(score_background(base64.b64decode(template.image_1920)), 30)
+
+    def test_busy_gallery_offers_whitening_and_a_missing_backend_does_not_fail(self):
+        payload = _payload([_sku("1200001")], product_id="1005011")
+        payload["aliexpress_ds_product_get_response"]["result"]["ae_multimedia_info_dto"]["image_urls"] = (
+            "https://ae01.alicdn.com/kf/busy.jpg"
+        )
+        account = type(self.env["mdg.aliexpress.account"])
+        with patch.object(account, "fetch_product", return_value=payload), patch(
+            "odoo.addons.mdg_aliexpress_import.services.images.fetch_image",
+            side_effect=self._fetch_by_url,
+        ):
+            wizard = self.env["mdg.aliexpress.import.wizard"].create({
+                "source": "1005011",
+                "categ_id": self.category.id,
+                "ship_to_country": "AU",
+                "target_currency": "AUD",
+                "target_language": "EN",
+            })
+            wizard.action_fetch()
+        self.assertTrue(wizard.whiten_background)
+        self.assertIn("White background is ticked", wizard.preview_note)
+        self.env["ir.config_parameter"].sudo().set_param(
+            "mdg_aliexpress_import.background_backend", "off",
+        )
+        with patch(
+            "odoo.addons.mdg_aliexpress_import.services.images.fetch_image",
+            side_effect=self._fetch_by_url,
+        ):
+            action = wizard.action_confirm()
+        template = self.env["product.template"].browse(action["res_id"])
+        self.assertTrue(template.image_1920)
+        note = self.env["mail.message"].search([
+            ("model", "=", "product.template"),
+            ("res_id", "=", template.id),
+            ("body", "ilike", "was not removed"),
+        ])
+        self.assertTrue(note)
+        self.assertFalse(self.env["stock.quant"].search([
+            ("product_id", "in", template.product_variant_ids.ids),
+        ]))
+
+    def test_whitening_keeps_the_original_and_uses_a_white_square(self):
+        def fake_prepare(image_bytes, whiten, backend="auto", api_key=None, model_name="u2net"):
+            from odoo.addons.mdg_aliexpress_import.tests.test_background import _red_cutout
+            from odoo.addons.mdg_aliexpress_import.services.background import composite_on_white
+            return composite_on_white(_red_cutout()), True, None
+
+        wizard = self._wizard(self._gallery_payload(), freeze_whiten=False)
+        wizard.whiten_background = True
+        with patch(
+            "odoo.addons.mdg_aliexpress_import.services.images.fetch_image",
+            side_effect=self._fetch_by_url,
+        ), patch(
+            "odoo.addons.mdg_aliexpress_import.models.importer.prepare_main_image",
+            side_effect=fake_prepare,
+        ):
+            action = wizard.action_confirm()
+        template = self.env["product.template"].browse(action["res_id"])
+        image = Image.open(io.BytesIO(base64.b64decode(template.image_1920))).convert("RGB")
+        self.assertGreaterEqual(min(image.size), 1000)
+        self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+        self.assertGreaterEqual(len(template.mdg_aliexpress_image_ids), 2)

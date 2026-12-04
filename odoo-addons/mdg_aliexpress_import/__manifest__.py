@@ -1,6 +1,6 @@
 {
     "name": "AliExpress Product Import",
-    "version": "17.0.1.0.0",
+    "version": "17.0.1.1.0",
     "category": "Inventory/Purchase",
     "summary": "Turn an AliExpress listing into an Odoo product",
     "description": """

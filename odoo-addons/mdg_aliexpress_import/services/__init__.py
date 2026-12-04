@@ -1,3 +1,4 @@
+from . import background
 from . import barcode
 from . import client
 from . import htmltext

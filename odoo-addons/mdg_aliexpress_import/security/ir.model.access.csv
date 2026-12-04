@@ -3,6 +3,8 @@ access_mdg_aliexpress_import_wizard_stock,mdg.aliexpress.import.wizard stock man
 access_mdg_aliexpress_import_wizard_purchase,mdg.aliexpress.import.wizard purchase manager,model_mdg_aliexpress_import_wizard,purchase.group_purchase_manager,1,1,1,1
 access_mdg_aliexpress_import_line_stock,mdg.aliexpress.import.wizard.line stock manager,model_mdg_aliexpress_import_wizard_line,stock.group_stock_manager,1,1,1,1
 access_mdg_aliexpress_import_line_purchase,mdg.aliexpress.import.wizard.line purchase manager,model_mdg_aliexpress_import_wizard_line,purchase.group_purchase_manager,1,1,1,1
+access_mdg_aliexpress_import_wizard_image_stock,mdg.aliexpress.import.wizard.image stock manager,model_mdg_aliexpress_import_wizard_image,stock.group_stock_manager,1,1,1,1
+access_mdg_aliexpress_import_wizard_image_purchase,mdg.aliexpress.import.wizard.image purchase manager,model_mdg_aliexpress_import_wizard_image,purchase.group_purchase_manager,1,1,1,1
 access_mdg_aliexpress_image_user,mdg.aliexpress.image user,model_mdg_aliexpress_image,base.group_user,1,0,0,0
 access_mdg_aliexpress_image_stock,mdg.aliexpress.image stock manager,model_mdg_aliexpress_image,stock.group_stock_manager,1,1,1,1
 access_mdg_aliexpress_image_purchase,mdg.aliexpress.image purchase manager,model_mdg_aliexpress_image,purchase.group_purchase_manager,1,1,1,1

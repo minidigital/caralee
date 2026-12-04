@@ -1,3 +1,4 @@
+from . import test_background
 from . import test_signing
 from . import test_parse
 from . import test_barcode

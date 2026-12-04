@@ -54,6 +54,24 @@
                             <field name="assign_barcode"/>
                         </group>
                     </group>
+                    <group string="Main image" invisible="state != 'preview'">
+                        <group>
+                            <field name="main_preview" widget="image"/>
+                            <field name="main_score"/>
+                            <field name="whiteness_threshold"/>
+                        </group>
+                        <group>
+                            <field name="whiten_background"/>
+                        </group>
+                    </group>
+                    <field name="image_ids" invisible="state != 'preview'">
+                        <tree create="false" delete="false">
+                            <field name="image_128" widget="image"/>
+                            <field name="score"/>
+                            <field name="is_main"/>
+                            <button name="action_use_as_main" type="object" string="Use as main" invisible="is_main"/>
+                        </tree>
+                    </field>
                     <div class="text-muted" invisible="state != 'preview'">
                         Tick the SKUs to import. AliExpress stock is shown so you can choose, and is not written to Odoo.
                     </div>
